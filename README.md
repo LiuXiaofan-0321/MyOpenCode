@@ -2,42 +2,96 @@
 
 这个仓库提供一个最小化的 GitHub Codespaces 环境，用于运行 OpenCode Web。容器基于 Node.js 22 和 Debian slim；创建容器时会通过 npm 自动安装最新稳定版 `opencode-ai`，不需要 Docker Compose、数据库或反向代理。
 
-## 1. 配置 Codespaces Secrets
+OpenCode Web 可以先启动，再配置 provider 和模型。初始配置不绑定任何 API、URL 或模型。
 
-在 GitHub 仓库页面打开 **Settings > Secrets and variables > Codespaces**，点击 **New repository secret**，依次创建以下 Secrets，并允许当前仓库使用：
+## 1. 添加 Web 访问密码
+
+在 GitHub 仓库页面打开 **Settings > Secrets and variables > Codespaces**，点击 **New repository secret**，创建：
 
 | Secret | 内容 |
 | --- | --- |
-| `BASE_URL` | OpenAI-compatible API 的完整基础地址，通常以 `/v1` 结尾 |
-| `API_KEY` | API 服务的密钥 |
-| `MODEL_NAME` | API 实际使用的模型 ID，例如服务端 `/v1/models` 返回的 ID |
 | `OPENCODE_SERVER_PASSWORD` | OpenCode Web 的访问密码，请使用足够长的随机值 |
 
-这些值只由 Codespaces 注入为环境变量。仓库配置不会保存 API Key 或 Web 密码，也不要把它们写进 `.env` 后提交。新增或修改 Secret 后，请停止并重新启动已有 Codespace，使环境变量生效。
+这是启动 Web 服务唯一必需的 Secret。它只由 Codespaces 注入为环境变量，不会写入代码。
 
-`opencode.json` 默认使用适配 `/v1/chat/completions` 的 `@ai-sdk/openai-compatible`。如果你的服务只支持 OpenAI Responses API（`/v1/responses`），请把其中的 `npm` 改为 `@ai-sdk/openai`。
-
-## 2. 创建 Codespace
+## 2. 创建并启动 Codespace
 
 1. 打开仓库主页，点击 **Code > Codespaces > Create codespace on main**。
 2. 等待容器创建完成。`postCreateCommand` 会安装 Git、CA 证书和最新稳定版 OpenCode。
-3. 如果 Codespace 是在添加 Secrets 之前创建的，先停止再重新启动它。
-
-## 3. 启动 OpenCode Web
-
-在 Codespace 终端的仓库根目录运行：
+3. 在 Codespace 终端运行：
 
 ```sh
 ./start-opencode.sh
 ```
 
-脚本会先检查 `BASE_URL`、`API_KEY`、`MODEL_NAME` 和 `OPENCODE_SERVER_PASSWORD`，然后执行：
+脚本会执行：
 
 ```sh
 opencode web --hostname 0.0.0.0 --port 4096
 ```
 
-不要在命令行中直接写 API Key 或密码，因为命令可能进入 shell 历史。
+## 3. 进入后配置 provider
+
+### OpenCode 已内置的 provider
+
+可以先打开 OpenCode，再连接 OpenAI、Anthropic、OpenRouter 等内置 provider。也可以在 Codespace 新终端中运行 `opencode`，然后使用 `/connect` 添加多个 provider 的凭据，并用 `/models` 选择模型。
+
+### 自定义 OpenAI-compatible API
+
+`/connect` 可以保存凭据，但不能单独定义自定义 Base URL 和模型列表。自定义端点需要在项目根目录的 `opencode.json` 中添加 provider；多个 URL 就添加多个 provider，每个 provider 可以包含多个模型。
+
+例如，先在 **Settings > Secrets and variables > Codespaces** 添加：
+
+| Secret | 内容 |
+| --- | --- |
+| `PROVIDER_A_BASE_URL` | 第一个 API 的基础地址，通常以 `/v1` 结尾 |
+| `PROVIDER_A_API_KEY` | 第一个 API 的密钥 |
+| `PROVIDER_B_BASE_URL` | 第二个 API 的基础地址 |
+| `PROVIDER_B_API_KEY` | 第二个 API 的密钥 |
+
+然后把 `opencode.json` 扩展为：
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "endpoint-a": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Endpoint A",
+      "options": {
+        "baseURL": "{env:PROVIDER_A_BASE_URL}",
+        "apiKey": "{env:PROVIDER_A_API_KEY}"
+      },
+      "models": {
+        "model-a": { "name": "Model A" },
+        "model-b": { "name": "Model B" }
+      }
+    },
+    "endpoint-b": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Endpoint B",
+      "options": {
+        "baseURL": "{env:PROVIDER_B_BASE_URL}",
+        "apiKey": "{env:PROVIDER_B_API_KEY}"
+      },
+      "models": {
+        "model-c": { "name": "Model C" },
+        "model-d": { "name": "Model D" }
+      }
+    }
+  },
+  "server": {
+    "hostname": "0.0.0.0",
+    "port": 4096
+  }
+}
+```
+
+`endpoint-a`、`endpoint-b` 是 OpenCode 内部的 provider ID，可以自行命名。`model-a` 等键必须替换为 API 实际接受的模型 ID。继续添加 provider 或模型即可扩展数量，不受两个端点限制。
+
+如果某个服务使用 OpenAI Responses API（`/v1/responses`）而不是 `/v1/chat/completions`，将该 provider 的 `npm` 改为 `@ai-sdk/openai`。
+
+新增或修改 Codespaces Secret 后，需要停止并重新启动 Codespace。修改 `opencode.json` 后，重启 OpenCode Web 进程以加载配置。所有 API Key 都应通过 `{env:...}` 读取，不要直接写进 JSON 或提交到 Git。
 
 ## 4. 打开 4096 端口
 
@@ -48,7 +102,7 @@ OpenCode 启动后，Codespaces 会检测到端口 `4096`：
 3. 保持端口可见性为 **Private**，点击地球图标或 **Open in Browser**。
 4. 浏览器出现 HTTP Basic Auth 提示时，用户名输入 `opencode`，密码输入 `OPENCODE_SERVER_PASSWORD` Secret 的值。
 
-不要为了方便把端口设为 Public。即使 OpenCode 有密码保护，Private 端口仍能额外要求 GitHub 登录。
+不要为了方便把端口设为 Public。Private 端口还会要求 GitHub 登录。
 
 ## 5. 使用手机访问
 
@@ -57,20 +111,3 @@ OpenCode 启动后，Codespaces 会检测到端口 `4096`：
 3. 打开复制的地址，然后用用户名 `opencode` 和 `OPENCODE_SERVER_PASSWORD` 登录。
 
 Private 端口地址只在 Codespace 运行期间有效。停止 Codespace 后无法访问；重新创建 Codespace 时地址也可能变化。
-
-## 配置说明
-
-项目根目录的 `opencode.json` 通过 OpenCode 的 `{env:...}` 语法读取环境变量：
-
-- `BASE_URL` 和 `API_KEY` 配置自定义 OpenAI-compatible provider。
-- `MODEL_NAME` 决定实际发送给 API 的模型 ID，修改 Secret 即可切换模型。
-- `OPENCODE_SERVER_PASSWORD` 由 OpenCode 进程直接读取，不写入 JSON。
-
-如需确认变量已注入，只检查变量是否存在，不要输出其内容：
-
-```sh
-test -n "$BASE_URL" && echo "BASE_URL is set"
-test -n "$API_KEY" && echo "API_KEY is set"
-test -n "$MODEL_NAME" && echo "MODEL_NAME is set"
-test -n "$OPENCODE_SERVER_PASSWORD" && echo "OPENCODE_SERVER_PASSWORD is set"
-```
