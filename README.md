@@ -4,6 +4,8 @@
 
 OpenCode Web 可以先启动，再配置 provider 和模型。初始配置不绑定任何 API、URL 或模型。
 
+OpenCode 从 `/workspaces` 启动，配置仍由 `/workspaces/MyOpenCode/opencode.json` 提供。普通项目统一放在持久化目录 `/workspaces/projects`，不需要为每个实验项目重新创建 Codespace。
+
 ## 1. 添加 Web 访问密码
 
 在 GitHub 仓库页面打开 **Settings > Secrets and variables > Codespaces**，点击 **New repository secret**，创建：
@@ -27,8 +29,13 @@ OpenCode Web 可以先启动，再配置 provider 和模型。初始配置不绑
 脚本会执行：
 
 ```sh
+mkdir -p /workspaces/projects
+export OPENCODE_CONFIG=/workspaces/MyOpenCode/opencode.json
+cd /workspaces
 opencode web --hostname 0.0.0.0 --port 4096
 ```
+
+脚本会在终端中打印当前 Codespace 的完整 HTTPS 访问地址。
 
 ## 3. 进入后配置 provider
 
@@ -93,7 +100,34 @@ opencode web --hostname 0.0.0.0 --port 4096
 
 新增或修改 Codespaces Secret 后，需要停止并重新启动 Codespace。修改 `opencode.json` 后，重启 OpenCode Web 进程以加载配置。所有 API Key 都应通过 `{env:...}` 读取，不要直接写进 JSON 或提交到 Git。
 
-## 4. 打开 4096 端口
+## 4. 创建和使用项目
+
+进入 OpenCode Web 后，将 `/workspaces/projects` 添加为项目。之后可以直接在新会话中要求 OpenCode 创建目录，例如：
+
+```text
+在 projects 下面创建一个叫 lab5 的 Python 项目，把我上传的文件放进去然后开始做。
+```
+
+或者：
+
+```text
+clone https://github.com/example/example.git 到 projects，然后帮我修改。
+```
+
+目录结构会类似：
+
+```text
+/workspaces/
+├── MyOpenCode/          # OpenCode 配置仓库
+└── projects/            # 日常项目
+    ├── lab1/
+    ├── lab2/
+    └── website/
+```
+
+`/workspaces` 会在停止、重新启动和 rebuild container 后保留。删除整个 Codespace 仍会删除其中未推送到远端的数据，因此重要项目最终仍建议提交到 Git。
+
+## 5. 打开 4096 端口
 
 OpenCode 启动后，Codespaces 会检测到端口 `4096`：
 
@@ -104,10 +138,18 @@ OpenCode 启动后，Codespaces 会检测到端口 `4096`：
 
 不要为了方便把端口设为 Public。Private 端口还会要求 GitHub 登录。
 
-## 5. 使用手机访问
+## 6. 以后从电脑或手机访问
 
-1. 在电脑的 **Ports** 面板中右键 `4096`，复制转发后的 HTTPS 地址，格式通常为 `https://<codespace-name>-4096.app.github.dev`。
-2. 在手机浏览器中登录有权访问该 Codespace 的同一个 GitHub 账号。
-3. 打开复制的地址，然后用用户名 `opencode` 和 `OPENCODE_SERVER_PASSWORD` 登录。
+每次运行 `./start-opencode.sh` 时，终端会输出类似地址：
 
-Private 端口地址只在 Codespace 运行期间有效。停止 Codespace 后无法访问；重新创建 Codespace 时地址也可能变化。
+```text
+OpenCode Web: https://<codespace-name>-4096.app.github.dev
+```
+
+1. 收藏这个地址。同一个 Codespace 在停止、启动和 rebuild 后通常继续使用同一地址。
+2. Codespace 停止后，先到 `https://github.com/codespaces` 将它启动。
+3. 在 Codespace 终端运行 `cd /workspaces/MyOpenCode && ./start-opencode.sh`。
+4. 在电脑或手机浏览器打开收藏的地址。手机需登录有权访问该 Codespace 的 GitHub 账号。
+5. HTTP Basic Auth 用户名为 `opencode`，密码为 `OPENCODE_SERVER_PASSWORD`。
+
+Private 端口地址只在 Codespace 和 OpenCode Web 进程运行期间有效。删除并重新创建 Codespace 后地址会变化；在不增加自定义域名或反向代理的前提下，这是 Codespaces 的固有限制。
