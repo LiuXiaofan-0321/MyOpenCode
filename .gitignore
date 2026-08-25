@@ -1,0 +1,11 @@
+# Never commit local secrets.
+.env
+.env.*
+!.env.example
+
+# Local OpenCode data, if created in the repository.
+.opencode-data/
+
+# Local Codex scratch/output directories in this workspace.
+/work/
+/outputs/

@@ -1,0 +1,13 @@
+{
+  "name": "OpenCode Web",
+  "image": "node:22-bookworm-slim",
+  "remoteUser": "root",
+  "postCreateCommand": "apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/* && npm install --global opencode-ai@latest && chmod +x ./start-opencode.sh",
+  "forwardPorts": [4096],
+  "portsAttributes": {
+    "4096": {
+      "label": "OpenCode Web",
+      "onAutoForward": "notify"
+    }
+  }
+}
